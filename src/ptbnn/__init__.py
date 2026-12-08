@@ -4,7 +4,7 @@ ptBNN: Bayesian neural networks in PyTorch, sampled with Hamiltonian Monte Carlo
 Model
   - fully connected network (ReLU by default), with or without biases in the
     hidden layers (npBNN's use_bias_node=-1 = hidden_bias=False)
-  - Normal(0, p_scale) prior on every weight
+  - Normal(0, p_scale) prior on every weight, or scaled by sqrt(2 / fan_in) per layer
   - likelihoods: Gaussian (regression, fixed or learned noise), Poisson and
     negative binomial (counts, with optional offset and aggregation of rates
     over windows of rows), Categorical (classification)

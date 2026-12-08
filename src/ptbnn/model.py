@@ -10,8 +10,14 @@ from .network import BatchedMLP
 
 
 class BNN:
-    """Posterior of a Bayesian neural network: Normal(0, p_scale) prior on all
-    weights and the given likelihood.
+    """Posterior of a Bayesian neural network: Normal prior on all weights and
+    the given likelihood.
+
+    weight_prior: 'fixed' = Normal(0, p_scale) on every weight and bias;
+        'fan_in' = Normal(0, p_scale * sqrt(2 / fan_in)) on the weights of each
+        layer and Normal(0, p_scale) on the biases. With 'fixed' the prior
+        spread of the network output grows with the layer widths; with
+        'fan_in' it does not.
 
     X: [N, F] inputs. Y: targets, [N, S] (or [N] labels for 'categorical');
     NaN = missing.
@@ -30,7 +36,7 @@ class BNN:
 
     def __init__(self, X, Y, likelihood="negbin", n_nodes=(64, 32), p_scale=1.0, activation="relu",
                  offset=None, hidden_bias=True, output_bias=True,
-                 device="cpu", dtype=torch.float64, agg=None, **lik_kwargs):
+                 device="cpu", dtype=torch.float64, agg=None, weight_prior="fixed", **lik_kwargs):
         self.device = torch.device(device)
         self.dtype = dtype
         self.lik = get_likelihood(likelihood, **lik_kwargs)
@@ -62,16 +68,23 @@ class BNN:
         self.net = BatchedMLP(X.shape[1], n_nodes, self.lik.n_output(n_targets), activation=activation,
                               hidden_bias=hidden_bias, output_bias=output_bias)
         self.p_scale = float(p_scale)
+        self.weight_prior = weight_prior
         self.n_params = self.net.n_params
+        sd = self.net.prior_sd(self.p_scale, weight_prior)
+        self.prior_sd = torch.tensor(sd, dtype=dtype, device=self.device)
+        self._log_prior_const = -float(np.log(sd).sum()) - self.n_params * 0.5 * math.log(2 * math.pi)
 
     @property
     def n_targets(self):
         return self._n_targets
 
     def log_prior(self, theta):
-        s = self.p_scale
-        return (-0.5 * (theta / s).pow(2).sum(-1)
-                - theta.shape[-1] * (math.log(s) + 0.5 * math.log(2 * math.pi)))
+        return -0.5 * (theta / self.prior_sd).pow(2).sum(-1) + self._log_prior_const
+
+    def sample_prior(self, n, generator=None):
+        """n draws of all parameters from the prior: torch [n, n_params]."""
+        z = torch.randn(n, self.n_params, generator=generator, dtype=self.dtype)
+        return z.to(self.device) * self.prior_sd
 
     def aggregate(self, out):
         """Row outputs [C, N_rows, n_out] -> observation outputs [C, N_obs, n_out]."""
@@ -122,10 +135,10 @@ class NegBinBNN(BNN):
 
     def __init__(self, X, Y, n_nodes=(64, 32), p_scale=1.0, activation="relu",
                  offset=None, hidden_bias=False, output_bias=True,
-                 device="cpu", dtype=torch.float64, agg=None):
+                 device="cpu", dtype=torch.float64, agg=None, weight_prior="fixed"):
         super().__init__(X, Y, "negbin", n_nodes=n_nodes, p_scale=p_scale, activation=activation,
                          offset=offset, hidden_bias=hidden_bias, output_bias=output_bias,
-                         device=device, dtype=dtype, agg=agg)
+                         device=device, dtype=dtype, agg=agg, weight_prior=weight_prior)
 
 
 # --------------------------------------------------------------------------

@@ -41,6 +41,7 @@ def main():
     ap.add_argument("--targets", type=int, default=1, help="output columns (not for categorical)")
     ap.add_argument("--nodes", type=int, nargs="+", default=[8, 4])
     ap.add_argument("--p_scale", type=float, default=1.0)
+    ap.add_argument("--weight_prior", default="fixed", choices=["fixed", "fan_in"])
     ap.add_argument("--reps", type=int, default=100)
     ap.add_argument("--warmup", type=int, default=1000)
     ap.add_argument("--samples", type=int, default=3000)
@@ -60,7 +61,7 @@ def main():
     gen = torch.Generator().manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     os.makedirs(args.out, exist_ok=True)
-    tag = args.likelihood
+    tag = args.likelihood + ("_fanin" if args.weight_prior == "fan_in" else "")
 
     X = rng.uniform(-1, 1, (args.n, args.features))
     if args.likelihood == "categorical":
@@ -69,7 +70,7 @@ def main():
     else:
         Y0 = np.ones((args.n, args.targets))
         lik_kw = {}
-    template = BNN(X, Y0, args.likelihood, n_nodes=args.nodes, p_scale=args.p_scale, **lik_kw)
+    template = BNN(X, Y0, args.likelihood, n_nodes=args.nodes, p_scale=args.p_scale, weight_prior=args.weight_prior, **lik_kw)
     lik, net, D = template.lik, template.net, template.n_params
     Xt = template.X
 
@@ -79,7 +80,7 @@ def main():
     thetas, Ys, n_drawn = [], [], 0
     with torch.no_grad():
         while sum(len(t) for t in thetas) < args.reps:
-            th = torch.randn(4 * args.reps, D, generator=gen, dtype=torch.float64) * args.p_scale
+            th = template.sample_prior(4 * args.reps, generator=gen)
             n_drawn += len(th)
             y = lik.sample(net.forward(th, Xt), generator=gen).double()
             ok = torch.isfinite(y).flatten(1).all(1) & (y.abs().flatten(1).amax(1) <= args.max_abs)
@@ -91,7 +92,7 @@ def main():
           f"kept {sum(len(t) for t in thetas)}/{n_drawn} prior draws")
 
     # one data set per chain
-    model = BNN(X, Y0, args.likelihood, n_nodes=args.nodes, p_scale=args.p_scale, **lik_kw)
+    model = BNN(X, Y0, args.likelihood, n_nodes=args.nodes, p_scale=args.p_scale, weight_prior=args.weight_prior, **lik_kw)
     model.data = lik.prepare(Y.numpy(), model.device, model.dtype)
     model.Y, model.mask = model.data["Y"], model.data["mask"]
 

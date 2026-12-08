@@ -11,9 +11,9 @@ from .utils import pick_device, pick_dtype
 
 
 def fit(X, Y, likelihood="gaussian", nodes=(16, 8), chains=4, warmup=1000, samples=1000,
-        leapfrog=50, target_accept=0.8, thin=1, p_scale=1.0, activation="relu", hidden_bias=True,
-        offset=None, agg=None, map_steps=1000, device="cpu", dtype="auto", seed=0, logger=None,
-        print_f=200, verbose=True, **lik_kwargs):
+        leapfrog=50, target_accept=0.8, thin=1, p_scale=1.0, weight_prior="fixed", activation="relu",
+        hidden_bias=True, offset=None, agg=None, map_steps=1000, device="cpu", dtype="auto", seed=0,
+        logger=None, print_f=200, verbose=True, **lik_kwargs):
     """Fit a BNN by HMC and return a Posterior.
 
     X: [N, F] inputs. Y: [N, S] targets ([N] class labels for 'categorical').
@@ -21,6 +21,9 @@ def fit(X, Y, likelihood="gaussian", nodes=(16, 8), chains=4, warmup=1000, sampl
         instance; extra keyword arguments go to the likelihood (e.g. sd=0.1 for
         a Gaussian with fixed noise, n_classes=3 for 'categorical').
     nodes: hidden layer sizes. chains run in parallel as one batched computation.
+    p_scale, weight_prior: Normal prior on the parameters; 'fixed' = SD p_scale
+        for all, 'fan_in' = SD p_scale * sqrt(2 / fan_in) for the weights of each
+        layer and p_scale for the biases (prior spread independent of layer widths).
     warmup / samples: HMC iterations per chain (step size and mass matrix are
         tuned during warmup); leapfrog: steps per iteration; thin: keep every
         thin-th draw.
@@ -31,7 +34,8 @@ def fit(X, Y, likelihood="gaussian", nodes=(16, 8), chains=4, warmup=1000, sampl
     torch.manual_seed(seed)
     dev = pick_device(device)
     dt = pick_dtype(dtype, dev)
-    model = BNN(X, Y, likelihood, n_nodes=nodes, p_scale=p_scale, activation=activation,
+    model = BNN(X, Y, likelihood, n_nodes=nodes, p_scale=p_scale, weight_prior=weight_prior,
+                activation=activation,
                 hidden_bias=hidden_bias, offset=offset, agg=agg, device=dev, dtype=dt, **lik_kwargs)
     gen = torch.Generator().manual_seed(seed)
     theta0 = model.net.init_params(chains, init_std=0.1, generator=gen, dtype=dt, device=dev)
@@ -125,6 +129,7 @@ class Posterior:
                     "offset": None if m.offset is None else m.offset.cpu().numpy(),
                     "agg": None if m.agg is None else m.agg.cpu().numpy(),
                     "nodes": m.net.n_nodes, "activation": m.net.activation, "p_scale": m.p_scale,
+                    "weight_prior": m.weight_prior,
                     "hidden_bias": m.net.hidden_bias, "output_bias": m.net.output_bias,
                     "result": {k: v for k, v in self.result.items() if k != "samples"}}, path)
 
@@ -135,6 +140,7 @@ class Posterior:
         if d["mask"] is not None:
             Y = np.where(d["mask"] > 0, Y, np.nan)
         model = BNN(d["X"], Y, d["likelihood"], n_nodes=d["nodes"], p_scale=d["p_scale"],
+                    weight_prior=d.get("weight_prior", "fixed"),
                     activation=d["activation"], offset=d["offset"], agg=d["agg"],
                     hidden_bias=d["hidden_bias"], output_bias=d["output_bias"], device=device)
         return cls(model, d["samples"], d["result"])

@@ -65,6 +65,7 @@ Examples (each runs in about a minute on a laptop CPU and saves a figure):
 | `activation` | `"relu"` | also `tanh`, `swish`, `softplus`, `leaky_relu` |
 | `hidden_bias` | `True` | biases in the hidden layers (`False` = npBNN's `use_bias_node=-1`) |
 | `p_scale` | `1` | SD of the Normal(0, p_scale) prior on every weight |
+| `weight_prior` | `"fixed"` | `fixed`: SD `p_scale` for every weight and bias. `fan_in`: SD `p_scale·√(2/fan_in)` for the weights of each layer, `p_scale` for the biases (see below) |
 | `chains` | `4` | chains, run in parallel as one batched computation |
 | `warmup`, `samples` | `1000`, `1000` | HMC iterations per chain; step size and mass matrix are tuned during warmup |
 | `leapfrog` | `50` | leapfrog steps per iteration |
@@ -77,6 +78,32 @@ Examples (each runs in about a minute on a laptop CPU and saves a figure):
 | `sd`, `n_classes` | | passed to the likelihood: fixed Gaussian sd; number of classes |
 
 Missing targets can be given as NaN, or as −1 for class labels.
+
+### Prior scale and network width
+
+With `weight_prior="fixed"` every weight has the same prior SD, so the prior
+spread of the network output grows with the number of units: wider networks
+put prior mass on more extreme outputs. For a count model this means a
+log mean that can, a priori, reach implausible values in regions with little
+data. `weight_prior="fan_in"` scales the SD of the weights of each layer by
+√(2/fan_in), where fan_in is the number of inputs to the layer. The prior
+spread of the output then stays about the same whatever the layer widths.
+
+The scaling follows the weight initialisation schemes for deep networks.
+Glorot & Bengio (2010) chose the weight variance so that the variance of
+the signal is preserved from layer to layer, using 2/(fan_in + fan_out).
+He et al. (2015) extended the argument to ReLU units, which set half of
+their inputs to zero, giving a variance of 2/fan_in. ptBNN uses the latter
+as the prior variance of the weights.
+
+- Glorot, X. & Bengio, Y. (2010). Understanding the difficulty of training
+  deep feedforward neural networks. *Proceedings of the 13th International
+  Conference on Artificial Intelligence and Statistics (AISTATS)*, PMLR 9,
+  249–256.
+- He, K., Zhang, X., Ren, S. & Sun, J. (2015). Delving deep into rectifiers:
+  surpassing human-level performance on ImageNet classification.
+  *Proceedings of the IEEE International Conference on Computer Vision
+  (ICCV)*, 1026–1034. arXiv:1502.01852.
 
 ## Custom likelihoods
 
