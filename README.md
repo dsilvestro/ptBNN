@@ -94,7 +94,11 @@ Glorot & Bengio (2010) chose the weight variance so that the variance of
 the signal is preserved from layer to layer, using 2/(fan_in + fan_out).
 He et al. (2015) extended the argument to ReLU units, which set half of
 their inputs to zero, giving a variance of 2/fan_in. ptBNN uses the latter
-as the prior variance of the weights.
+as the prior variance of the weights. In a Bayesian setting, Neal (1996)
+showed why such scaling matters: if the prior SD of the hidden-to-output
+weights shrinks as 1/√H with the number H of hidden units, the prior over
+functions converges to a Gaussian process as H grows. With a fixed SD,
+the prior variance of the output instead grows in proportion to H.
 
 - Glorot, X. & Bengio, Y. (2010). Understanding the difficulty of training
   deep feedforward neural networks. *Proceedings of the 13th International
@@ -104,6 +108,8 @@ as the prior variance of the weights.
   surpassing human-level performance on ImageNet classification.
   *Proceedings of the IEEE International Conference on Computer Vision
   (ICCV)*, 1026–1034. arXiv:1502.01852.
+- Neal, R. M. (1996). *Bayesian Learning for Neural Networks*. Lecture Notes
+  in Statistics 118. Springer, New York.
 
 ## Custom likelihoods
 
