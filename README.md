@@ -72,6 +72,7 @@ Examples (each runs in about a minute on a laptop CPU and saves a figure):
 | `target_accept` | `0.8` | target acceptance rate; raise to 0.9 if there are many divergences |
 | `thin` | `1` | keep every thin-th draw |
 | `map_steps` | `1000` | Adam steps to find starting points (0 = start from small random weights) |
+| `log_file`, `log_every` | `None`, `10` | write one Tracer-readable log per chain, `<log_file>_chain1.log`, ..., every `log_every` iterations (warmup included) |
 | `offset` | `None` | added to the log mean (counts) or the mean (Gaussian) |
 | `agg` | `None` | `[n_obs, n_rows]` 0/1 matrix: each observation is the sum of the rates of its rows (counts) |
 | `device`, `dtype` | `"cpu"`, `"auto"` | `cuda`, `mps` or `auto`; float64 on CPU, float32 on GPU |
@@ -165,7 +166,8 @@ post = ptbnn.fit(X, Y, likelihood=StudentT(df=3))
 ## Lower-level interface
 
 `ptbnn.fit` wraps these pieces, which can be used directly. For example, to
-write per-chain logs readable by Tracer, or to run your own sampling loop:
+write per-chain logs with your own target names (`fit(..., log_file="run")`
+writes the same logs with numbered targets), or to run your own sampling loop:
 
 ```python
 from ptbnn import BNN, TracerLogger, find_map, run_hmc

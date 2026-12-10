@@ -105,3 +105,17 @@ def test_minimal_custom_likelihood():
     post = ptbnn.fit(X, TARGETS["gaussian"], StudentT(), **{**SHORT, "verbose": True})
     assert list(post.diagnostics().index) == ["log_lik"]
     assert post.predict_mean(X[:3]).shape == (40, 3, 1)
+
+
+def test_fit_log_file(tmp_path):
+    stem = tmp_path / "run"
+    post = ptbnn.fit(X, TARGETS["gaussian"], "gaussian", log_file=stem, log_every=5, **SHORT)
+    for c in (1, 2):
+        lines = (tmp_path / f"run_chain{c}.log").read_text().splitlines()
+        assert lines[0].split("\t")[:3] == ["it", "posterior", "likelihood"]
+        assert len(lines) == 1 + (40 + 20) // 5
+    # logging does not change the samples
+    ref = ptbnn.fit(X, TARGETS["gaussian"], "gaussian", **SHORT)
+    assert np.array_equal(post.samples, ref.samples)
+    with pytest.raises(ValueError):
+        ptbnn.fit(X, TARGETS["gaussian"], "gaussian", log_file=stem, logger=lambda *a: None, **SHORT)

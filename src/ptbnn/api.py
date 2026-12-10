@@ -7,13 +7,14 @@ import torch
 from .diagnostics import split_rhat_ess
 from .hmc import run_hmc
 from .model import BNN, find_map
+from .tracer import TracerLogger
 from .utils import pick_device, pick_dtype
 
 
 def fit(X, Y, likelihood="gaussian", nodes=(16, 8), chains=4, warmup=1000, samples=1000,
         leapfrog=50, target_accept=0.8, thin=1, p_scale=1.0, weight_prior="fixed", activation="relu",
         hidden_bias=True, offset=None, agg=None, map_steps=1000, device="cpu", dtype="auto", seed=0,
-        logger=None, print_f=200, verbose=True, **lik_kwargs):
+        logger=None, log_file=None, log_every=10, print_f=200, verbose=True, **lik_kwargs):
     """Fit a BNN by HMC and return a Posterior.
 
     X: [N, F] inputs. Y: [N, S] targets ([N] class labels for 'categorical').
@@ -30,7 +31,12 @@ def fit(X, Y, likelihood="gaussian", nodes=(16, 8), chains=4, warmup=1000, sampl
     map_steps: Adam steps for the starting points (0 = start from small random weights).
     device: 'cpu', 'cuda', 'mps' or 'auto'; dtype: 'auto' (float64 on CPU,
         float32 on GPU), 'float32' or 'float64'.
+    log_file: if given, writes one Tracer-readable log per chain,
+        '<log_file>_chain1.log', ..., every log_every iterations (warmup
+        included). logger: a callable for run_hmc instead (not with log_file).
     """
+    if logger is not None and log_file is not None:
+        raise ValueError("give either logger or log_file, not both")
     torch.manual_seed(seed)
     dev = pick_device(device)
     dt = pick_dtype(dtype, dev)
@@ -42,9 +48,15 @@ def fit(X, Y, likelihood="gaussian", nodes=(16, 8), chains=4, warmup=1000, sampl
     if map_steps > 0:
         theta0 = find_map(model, theta0, n_steps=map_steps, print_f=max(1, map_steps // 2),
                           verbose=verbose)
-    res = run_hmc(model.log_prob_and_grad, theta0, n_warmup=warmup, n_samples=samples,
-                  n_leapfrog=leapfrog, target_accept=target_accept, thin=thin, seed=seed,
-                  logger=logger, print_f=print_f, verbose=verbose)
+    if log_file is not None:
+        logger = TracerLogger(model, str(log_file), n_chains=chains, log_f=log_every)
+    try:
+        res = run_hmc(model.log_prob_and_grad, theta0, n_warmup=warmup, n_samples=samples,
+                      n_leapfrog=leapfrog, target_accept=target_accept, thin=thin, seed=seed,
+                      logger=logger, print_f=print_f, verbose=verbose)
+    finally:
+        if log_file is not None:
+            logger.close()
     post = Posterior(model, res["samples"], res)
     if verbose:
         print(post.diagnostics().round(3).to_string())
